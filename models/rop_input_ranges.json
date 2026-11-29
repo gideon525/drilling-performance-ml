@@ -1,0 +1,48 @@
+{
+  "model_version": "1.0",
+  "training_wells": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "ranges": {
+    "Weight on Bit kkgf": {
+      "min": 0.00181436948,
+      "max": 31.4112716225
+    },
+    "Average Standpipe Pressure kPa": {
+      "min": 1432.66161794745,
+      "max": 24998.4594129864
+    },
+    "Average Surface Torque kN.m": {
+      "min": 0.0081349076899884,
+      "max": 36.489128443443
+    },
+    "Average Rotary Speed rpm": {
+      "min": 0.0,
+      "max": 290.56
+    },
+    "Mud Flow In L/min": {
+      "min": 185.420835996,
+      "max": 4538.4501945232105
+    },
+    "mud_density_corrected_g_cm3": {
+      "min": 1.01999999679079,
+      "max": 1.47999996479951
+    },
+    "Diameter mm": {
+      "min": 215.9,
+      "max": 444.5
+    },
+    "Average Hookload kkgf": {
+      "min": 84.04794460678,
+      "max": 152.926841836211
+    },
+    "USROP Gamma gAPI": {
+      "min": 0.0,
+      "max": 260.899
+    }
+  }
+}
