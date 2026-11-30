@@ -1,0 +1,14 @@
+# Exclude everything unless explicitly allowed below.
+**
+
+!Dockerfile
+!.dockerignore
+!requirements-api.txt
+
+!src/
+!src/api.py
+!src/predict.py
+
+!models/
+!models/rop_random_forest.joblib
+!models/rop_input_ranges.json

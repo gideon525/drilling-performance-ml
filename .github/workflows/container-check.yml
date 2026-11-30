@@ -1,0 +1,58 @@
+name: Build and check ROP container
+
+on:
+  push:
+    branches:
+      - feature/aws-mlops
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  container-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build container image
+        run: docker build --tag drilling-rop:test .
+
+      - name: Start API container
+        run: |
+          docker run --detach \
+            --name rop-api \
+            --publish 127.0.0.1:8000:8000 \
+            drilling-rop:test
+
+      - name: Check API health
+        run: |
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error \
+              --connect-timeout 2 --max-time 3 \
+              http://127.0.0.1:8000/health \
+              --output health.json; then
+              python3 -c 'import json; assert json.load(open("health.json")) == {"status": "ok"}'
+              echo "API health check passed."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API did not become healthy."
+          exit 1
+
+      - name: Show container logs
+        if: always()
+        run: docker logs rop-api || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm --force rop-api || true
