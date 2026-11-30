@@ -49,6 +49,9 @@ jobs:
           echo "API did not become healthy."
           exit 1
 
+      - name: Check model predictions
+        run: python3 tests/smoke_test_api.py
+
       - name: Show container logs
         if: always()
         run: docker logs rop-api || true
