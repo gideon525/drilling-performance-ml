@@ -1,4 +1,3 @@
-@'
 name: Build and check ROP container
 
 on:
@@ -88,7 +87,3 @@ jobs:
       - name: Remove test container
         if: always()
         run: docker rm --force rop-api || true
-'@ | Set-Content -Path .\.github\workflows\container-check.yml -Encoding utf8
-
-git diff --check
-git diff --stat
