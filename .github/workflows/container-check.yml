@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   container-check:
@@ -51,6 +52,34 @@ jobs:
 
       - name: Check model predictions
         run: python3 tests/smoke_test_api.py
+
+            - name: Check GitHub AWS identity
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aws-mlops'
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          url += "&audience=sts.amazonaws.com"
+          request = Request(
+              url,
+              headers={
+                  "Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+              },
+          )
+          with urlopen(request, timeout=30) as response:
+              token = json.load(response)["value"]
+
+          payload = token.split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+          print("Audience:", claims["aud"])
+          print("Subject:", claims["sub"])
+          PY
+
 
       - name: Show container logs
         if: always()
