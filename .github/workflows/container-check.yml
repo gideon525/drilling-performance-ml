@@ -80,6 +80,31 @@ jobs:
           print("Subject:", claims["sub"])
           PY
 
+      - name: Sign in to AWS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aws-mlops'
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::112334179959:role/Drilling-ROP-GitHub-ECR-Role
+          aws-region: us-east-1
+          role-session-name: drilling-rop-build
+          role-duration-seconds: 900
+
+      - name: Upload tested image to ECR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aws-mlops'
+        env:
+          ECR_REGISTRY: 112334179959.dkr.ecr.us-east-1.amazonaws.com
+          ECR_REPOSITORY: drilling-rop-api
+        run: |
+          aws ecr get-login-password --region us-east-1 |
+            docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag drilling-rop:test "$IMAGE_URI"
+          docker push "$IMAGE_URI"
+
+          echo "Uploaded image: $IMAGE_URI"
+          echo "Uploaded image: $IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Show container logs
         if: always()
         run: docker logs rop-api || true
