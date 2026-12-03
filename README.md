@@ -113,11 +113,11 @@ However, performance varied across the held-out wells, indicating limited cross-
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/drilling-performance-ml.git
+git clone https://github.com/gideon525/drilling-performance-ml.git
 cd drilling-performance-ml
 ```
 
-Replace `YOUR_USERNAME` with the actual GitHub username after the repository is published.
+
 
 ### 2. Create a Virtual Environment
 
@@ -226,3 +226,60 @@ The processed dataset contains 198,928 drilling observations across seven wells.
 **Important:** The preprocessing workflow assumes that the seven expected CSV files are present and that their alphabetical ordering matches the original development environment. The Well 3 mud-density conversion is an unverified assumption.
 
 Raw and processed datasets are excluded from Git version control.
+
+
+## Prediction API and AWS Deployment
+
+The trained model is also served through a FastAPI application.
+
+### Run the API Locally
+
+From the project root, with the virtual environment activated:
+
+```powershell
+python -m pip install -r requirements-api.txt
+python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000/docs for interactive API documentation.
+
+- `GET /health` returns application liveness status.
+- `POST /predict` accepts an `inputs` dictionary containing all nine model features.
+- Input validation rejects missing or unexpected features, nonnumeric values,
+  non-finite values, and values outside the training ranges.
+- Successful predictions include `predicted_rop_m_per_h` and `model_version`.
+
+The health endpoint does not load or validate the model; prediction requests
+exercise the model-loading and inference path.
+
+### Container Build and Validation
+
+GitHub Actions builds the Docker image, starts the container, checks API health,
+and runs prediction smoke tests. On pushes to `feature/aws-mlops`, the workflow
+uses GitHub OIDC to assume an AWS IAM role and upload the tested image to
+Amazon ECR without storing long-term AWS access keys in GitHub.
+
+The workflow is defined in
+[container-check.yml](.github/workflows/container-check.yml).
+
+### AWS Demonstration
+
+The image was manually deployed as a standalone Amazon ECS Fargate task with:
+
+- 0.5 vCPU and 1 GiB memory
+- An IAM execution role for image retrieval and logging
+- TCP port 8000 restricted to the tester's public IP
+- CloudWatch application logs with seven-day retention
+
+Validation confirmed HTTP 200 for health and a complete prediction request,
+and HTTP 422 for missing inputs.
+
+The demonstration task was stopped after testing. There is no continuously
+running AWS endpoint. ECS deployment is currently manual; image build,
+container smoke testing, and ECR upload are automated.
+
+See [AWS deployment validation](reports/aws_deployment_validation.md)
+for the recorded results.
+
+These software checks do not establish predictive accuracy or operational
+suitability for drilling decisions.
