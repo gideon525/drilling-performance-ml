@@ -1,0 +1,114 @@
+name: Build and check ROP container
+
+on:
+  push:
+    branches:
+      - feature/aws-mlops
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  container-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build container image
+        run: docker build --tag drilling-rop:test .
+
+      - name: Start API container
+        run: |
+          docker run --detach \
+            --name rop-api \
+            --publish 127.0.0.1:8000:8000 \
+            drilling-rop:test
+
+      - name: Check API health
+        run: |
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error \
+              --connect-timeout 2 --max-time 3 \
+              http://127.0.0.1:8000/health \
+              --output health.json; then
+              python3 -c 'import json; assert json.load(open("health.json")) == {"status": "ok"}'
+              echo "API health check passed."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API did not become healthy."
+          exit 1
+
+      - name: Check model predictions
+        run: python3 tests/smoke_test_api.py
+
+      - name: Check GitHub AWS identity
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aws-mlops'
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          url += "&audience=sts.amazonaws.com"
+          request = Request(
+              url,
+              headers={
+                  "Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+              },
+          )
+          with urlopen(request, timeout=30) as response:
+              token = json.load(response)["value"]
+
+          payload = token.split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+          print("Audience:", claims["aud"])
+          print("Subject:", claims["sub"])
+          PY
+
+      - name: Sign in to AWS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aws-mlops'
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::112334179959:role/Drilling-ROP-GitHub-ECR-Role
+          aws-region: us-east-1
+          role-session-name: drilling-rop-build
+          role-duration-seconds: 900
+
+      - name: Upload tested image to ECR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aws-mlops'
+        env:
+          ECR_REGISTRY: 112334179959.dkr.ecr.us-east-1.amazonaws.com
+          ECR_REPOSITORY: drilling-rop-api
+        run: |
+          aws ecr get-login-password --region us-east-1 |
+            docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag drilling-rop:test "$IMAGE_URI"
+          docker push "$IMAGE_URI"
+
+          echo "Uploaded image: $IMAGE_URI"
+          echo "Uploaded image: $IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show container logs
+        if: always()
+        run: docker logs rop-api || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm --force rop-api || true
