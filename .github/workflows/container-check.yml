@@ -27,6 +27,15 @@ jobs:
       - name: Build container image
         run: docker build --tag drilling-rop:test .
 
+      - name: Run unit tests
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env PYTHONPATH=/app \
+            --volume "$GITHUB_WORKSPACE/tests:/app/tests:ro" \
+            drilling-rop:test \
+            sh -c 'python -m pip install --no-cache-dir --target /tmp/test-deps httpx && PYTHONPATH=/tmp/test-deps:/app python -m unittest discover -s tests -p "test_*.py" -v'
+
       - name: Start API container
         run: |
           docker run --detach \
